@@ -22,6 +22,18 @@ let currentStatus = { busy: false, revision: -1 };
 function showNotice(message = "") {
   notice.textContent = message;
   notice.hidden = !message;
+  fitWindow();
+}
+
+let fittedHeight = 0;
+
+function fitWindow() {
+  const height = Math.ceil(document.body.getBoundingClientRect().height);
+  if (height <= 0 || Math.abs(height - fittedHeight) < 2) return;
+  fittedHeight = height;
+  invoke("fit_window", { height }).catch(() => {
+    fittedHeight = 0;
+  });
 }
 
 function refreshControls() {
@@ -29,6 +41,7 @@ function refreshControls() {
   carrier.disabled = !initialized || saving;
   connect.disabled = !initialized || saving || submitting || currentStatus.busy;
   connect.querySelector("span").textContent = submitting || currentStatus.busy ? "处理中…" : "连接";
+  fitWindow();
 }
 
 function renderStatus(next) {

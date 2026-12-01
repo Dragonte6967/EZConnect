@@ -195,6 +195,23 @@ fn hide_to_tray(window: tauri::WebviewWindow) -> Result<(), &'static str> {
     window.hide().map_err(|_| "无法隐藏窗口")
 }
 
+#[tauri::command]
+fn fit_window(window: tauri::WebviewWindow, height: u32) -> Result<(), &'static str> {
+    let scale = window.scale_factor().map_err(|_| "无法读取窗口缩放比例")?;
+    let size = window
+        .inner_size()
+        .map_err(|_| "无法读取窗口尺寸")?
+        .to_logical::<f64>(scale);
+    let mut target = f64::from(height).max(320.0);
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let available = f64::from(monitor.work_area().size.height) / monitor.scale_factor();
+        target = target.min(available.max(320.0));
+    }
+    window
+        .set_size(tauri::LogicalSize::new(size.width, target))
+        .map_err(|_| "无法调整窗口大小")
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -432,7 +449,8 @@ fn main() {
             set_setting,
             set_carrier,
             connect,
-            hide_to_tray
+            hide_to_tray,
+            fit_window
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
