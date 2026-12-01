@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>EZConnect 校园网认证</title>
+    <link rel="stylesheet" href="./style.css">
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <header class="top-bar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <img src="./icon.png" width="32" height="32" alt="" data-tauri-drag-region>
+        <span data-tauri-drag-region>EZConnect</span>
+      </div>
+      <button class="icon-button" id="hide" type="button" aria-label="隐藏到托盘" title="隐藏到托盘">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V8M9 10l3 3 3-3m-3-4v7"/></svg>
+      </button>
+    </header>
+
+    <main>
+      <h1>校园网认证</h1>
+      <section class="status" id="status" data-tone="idle" role="status" aria-live="polite" aria-atomic="true">
+        <div class="status-icon" aria-hidden="true">
+          <svg class="signal" viewBox="0 0 24 24"><path d="M3.5 9.5a13 13 0 0 1 17 0M6.5 13a8.3 8.3 0 0 1 11 0M9.5 16.5a3.8 3.8 0 0 1 5 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/></svg>
+          <svg class="success" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></svg>
+          <svg class="alert" viewBox="0 0 24 24"><path d="M12 5v8"/><circle cx="12" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>
+          <span class="spinner"></span>
+        </div>
+        <div>
+          <h2 id="status-title">等待连接</h2>
+          <p id="status-detail">连接校园网后即可进行认证</p>
+        </div>
+      </section>
+
+      <form id="connection">
+        <div class="fields">
+          <div class="field">
+            <label for="carrier">运营商</label>
+            <select id="carrier" name="carrier">
+              <option value="liantong">联通</option>
+              <option value="cmcc">移动</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="username">用户名</label>
+            <input id="username" name="username" autocomplete="username" spellcheck="false" maxlength="256" required>
+          </div>
+          <div class="field password-field">
+            <label for="password">密码</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+            <button class="icon-button" id="show-password" type="button" aria-label="显示密码" title="显示密码">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m4 4 16 16"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <fieldset class="options" disabled>
+          <legend class="visually-hidden">连接设置</legend>
+          <label class="option"><input type="checkbox" id="remember"><span>记住账号密码</span></label>
+          <label class="option"><input type="checkbox" id="autostart"><span>开机启动</span></label>
+          <label class="option"><input type="checkbox" id="monitor"><span>在线检测<small>每 120 秒检查一次连通性</small></span></label>
+        </fieldset>
+
+        <p id="notice" role="alert" hidden></p>
+        <button class="connect" id="connect" type="submit" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h5v14h-5M4 12h10m-4-4 4 4-4 4"/></svg>
+          <span>连接</span>
+        </button>
+      </form>
+    </main>
+  </body>
+</html>

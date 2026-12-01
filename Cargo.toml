@@ -1,0 +1,29 @@
+[package]
+name = "ezconnect"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "EZConnect"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2.7.2"
+
+[dependencies]
+reqwest = { version = "0.13.5", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.12.3", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2.5"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "sync", "time"] }
+winreg = "0.56"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_Security_Cryptography",
+] }
+zeroize = { version = "1", features = ["derive"] }

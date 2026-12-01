@@ -1,0 +1,10 @@
+{
+  "identifier": "main",
+  "description": "Allow dragging the main EZConnect window",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging"
+  ]
+}
