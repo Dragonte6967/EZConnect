@@ -13,6 +13,8 @@ const statusTitle = document.querySelector("#status-title");
 const statusDetail = document.querySelector("#status-detail");
 const settings = ["remember", "autostart", "monitor"];
 
+document.addEventListener("contextmenu", (event) => event.preventDefault());
+
 let initialized = false;
 let saving = false;
 let submitting = false;
