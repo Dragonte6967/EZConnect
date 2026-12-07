@@ -17,6 +17,12 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const POLL_INTERVAL: Duration = Duration::from_millis(400);
 const ERROR_PREFIX: &str = "EZCONNECT_ERR:";
 
+// Keep wry's default arguments (Tauri's `additional_browser_args` replaces
+// them) and force a direct connection so a system proxy never intercepts
+// campus portal traffic.
+const PORTAL_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --no-proxy-server";
+
 // Mirrors what a user does on the portal login page: fill the account fields
 // and press the login button, letting the portal's own scripts encode the
 // password (salted cipher) and talk to login.php/ack_auth.php. The page's
@@ -142,6 +148,13 @@ impl Portal {
         // once; later navigations (e.g. the success redirect) skip it.
         let script = Arc::new(Mutex::new(Some(login_script(credentials, carrier))));
         let inject = Arc::clone(&script);
+        // WebView2 requires its own user data directory when the browser
+        // arguments differ from other webviews.
+        let data_directory = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| "无法定位应用数据目录".to_string())?
+            .join("portal-webview");
         let window = WebviewWindowBuilder::new(
             app,
             PORTAL_WINDOW,
@@ -153,6 +166,8 @@ impl Portal {
         )
         .title("EZConnect 校园网认证")
         .visible(false)
+        .additional_browser_args(PORTAL_BROWSER_ARGS)
+        .data_directory(data_directory)
         .on_document_title_changed(|window, title| {
             // Tauri does not mirror document.title onto the OS window title,
             // so the login script's status is only readable once synced here.
