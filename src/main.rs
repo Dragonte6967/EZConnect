@@ -2,16 +2,17 @@
 
 mod platform;
 mod portal;
+mod reminder;
+mod ui;
 
 use std::{io, path::PathBuf, sync::Mutex, time::Duration};
 
 use platform::{Carrier, Credentials, Network, Preferences};
 use portal::Portal;
-use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WindowEvent,
+    AppHandle, Manager, RunEvent,
 };
 use tokio::{
     sync::{mpsc, watch},
@@ -21,75 +22,37 @@ use tokio::{
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 const POLL_INTERVAL: Duration = Duration::from_secs(120);
 const RETRY_COUNT: u8 = 3;
-const STATUS_EVENT: &str = "network-status";
 
 struct AppState {
     path: Option<PathBuf>,
     settings: Mutex<UserSettings>,
-    status: Mutex<Status>,
+    ui: mpsc::UnboundedSender<ui::Event>,
     monitor: watch::Sender<bool>,
+    reminder: watch::Sender<reminder::Reminder>,
     check: mpsc::Sender<()>,
 }
 
 struct UserSettings {
     preferences: Preferences,
     session: Option<Credentials>,
-    load_error: bool,
 }
 
-#[derive(Clone, Serialize)]
 struct Status {
-    revision: u32,
     tone: &'static str,
     title: &'static str,
     detail: String,
     busy: bool,
 }
 
-#[derive(Serialize)]
-struct StartupState {
-    remember: bool,
-    autostart: bool,
-    monitor: bool,
-    carrier: Carrier,
-    credentials: Option<Credentials>,
-    status: Status,
-    warning: Option<&'static str>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy)]
 enum Setting {
     Remember,
     Autostart,
     Monitor,
 }
 
-#[tauri::command]
-fn startup_state(state: State<'_, AppState>) -> StartupState {
-    let settings = state.settings.lock().unwrap();
-    let autostart = platform::autostart_enabled();
-    let warning = if settings.load_error {
-        Some("读取本机设置失败。请重新选择设置或输入账号和密码。")
-    } else if autostart.is_err() {
-        Some("无法读取开机启动设置。")
-    } else {
-        None
-    };
-    StartupState {
-        remember: settings.preferences.remember,
-        autostart: autostart.unwrap_or(false),
-        monitor: settings.preferences.monitor,
-        carrier: settings.preferences.carrier,
-        credentials: settings.preferences.credentials.clone(),
-        status: state.status.lock().unwrap().clone(),
-        warning,
-    }
-}
-
-#[tauri::command]
 fn set_setting(
-    state: State<'_, AppState>,
+    state: &AppState,
     setting: Setting,
     enabled: bool,
     credentials: Option<Credentials>,
@@ -99,29 +62,22 @@ fn set_setting(
     }
 
     let mut settings = state.settings.lock().unwrap();
-    let preferences = &settings.preferences;
-    let next = match setting {
-        Setting::Remember => Preferences {
-            remember: enabled,
-            monitor: preferences.monitor,
-            carrier: preferences.carrier,
-            credentials: enabled
-                .then(|| {
-                    credentials
-                        .filter(Credentials::is_complete)
-                        .or_else(|| settings.session.clone())
-                })
-                .flatten(),
-        },
-        Setting::Monitor => Preferences {
-            remember: preferences.remember,
-            monitor: enabled,
-            carrier: preferences.carrier,
-            credentials: preferences.credentials.clone(),
-        },
+    let mut next = settings.preferences.clone();
+    match setting {
+        Setting::Remember => {
+            next.remember = enabled;
+            next.credentials = if enabled {
+                credentials
+                    .filter(Credentials::is_complete)
+                    .or_else(|| settings.session.clone())
+            } else {
+                None
+            };
+        }
+        Setting::Monitor => next.monitor = enabled,
         Setting::Autostart => unreachable!(),
     };
-    save(&state, &next)?;
+    save(state, &next)?;
     if let (Setting::Remember, Some(credentials)) = (&setting, &next.credentials) {
         settings.session = Some(credentials.clone());
     }
@@ -133,12 +89,10 @@ fn set_setting(
         });
     }
     settings.preferences = next;
-    settings.load_error = false;
     Ok(())
 }
 
-#[tauri::command]
-fn connect(state: State<'_, AppState>, credentials: Credentials) -> Result<(), &'static str> {
+fn connect(state: &AppState, credentials: Credentials) -> Result<(), &'static str> {
     if !credentials.is_complete() {
         return Err("请输入用户名和密码");
     }
@@ -148,37 +102,39 @@ fn connect(state: State<'_, AppState>, credentials: Credentials) -> Result<(), &
         .try_reserve()
         .map_err(|_| "已有连接请求，请稍候")?;
     if settings.preferences.remember {
-        let next = Preferences {
-            remember: true,
-            monitor: settings.preferences.monitor,
-            carrier: settings.preferences.carrier,
-            credentials: Some(credentials.clone()),
-        };
-        save(&state, &next)?;
+        let mut next = settings.preferences.clone();
+        next.credentials = Some(credentials.clone());
+        save(state, &next)?;
         settings.preferences = next;
-        settings.load_error = false;
     }
     settings.session = Some(credentials);
     slot.send(());
     Ok(())
 }
 
-#[tauri::command]
-fn set_carrier(state: State<'_, AppState>, carrier: Carrier) -> Result<(), &'static str> {
+fn set_carrier(state: &AppState, carrier: Carrier) -> Result<(), &'static str> {
     let mut settings = state.settings.lock().unwrap();
     let preferences = &settings.preferences;
     if preferences.carrier == carrier {
         return Ok(());
     }
-    let next = Preferences {
-        remember: preferences.remember,
-        monitor: preferences.monitor,
-        carrier,
-        credentials: preferences.credentials.clone(),
-    };
-    save(&state, &next)?;
+    let mut next = preferences.clone();
+    next.carrier = carrier;
+    save(state, &next)?;
     settings.preferences = next;
-    settings.load_error = false;
+    Ok(())
+}
+
+fn set_reminder(state: &AppState, reminder: reminder::Reminder) -> Result<(), &'static str> {
+    let mut settings = state.settings.lock().unwrap();
+    if settings.preferences.reminder == reminder {
+        return Ok(());
+    }
+    let mut next = settings.preferences.clone();
+    next.reminder = reminder;
+    save(state, &next)?;
+    settings.preferences = next;
+    state.reminder.send_replace(reminder);
     Ok(())
 }
 
@@ -190,33 +146,9 @@ fn save(state: &AppState, preferences: &Preferences) -> Result<(), &'static str>
     platform::save(path, preferences).map_err(|_| "无法保存本机设置，请检查 AppData 的写入权限")
 }
 
-#[tauri::command]
-fn hide_to_tray(window: tauri::WebviewWindow) -> Result<(), &'static str> {
-    window.hide().map_err(|_| "无法隐藏窗口")
-}
-
-#[tauri::command]
-fn fit_window(window: tauri::WebviewWindow, height: u32) -> Result<(), &'static str> {
-    let scale = window.scale_factor().map_err(|_| "无法读取窗口缩放比例")?;
-    let size = window
-        .inner_size()
-        .map_err(|_| "无法读取窗口尺寸")?
-        .to_logical::<f64>(scale);
-    let mut target = f64::from(height).max(320.0);
-    if let Ok(Some(monitor)) = window.current_monitor() {
-        let available = f64::from(monitor.work_area().size.height) / monitor.scale_factor();
-        target = target.min(available.max(320.0));
-    }
-    window
-        .set_size(tauri::LogicalSize::new(size.width, target))
-        .map_err(|_| "无法调整窗口大小")
-}
-
 fn show_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+    if let Some(state) = app.try_state::<AppState>() {
+        let _ = state.ui.send(ui::Event::Show);
     }
 }
 
@@ -227,16 +159,12 @@ fn set_status(
     detail: impl Into<String>,
     busy: bool,
 ) {
-    let state = app.state::<AppState>();
-    let mut status = state.status.lock().unwrap();
-    *status = Status {
-        revision: status.revision + 1,
+    let _ = app.state::<AppState>().ui.send(ui::Event::Status(Status {
         tone,
         title,
         detail: detail.into(),
         busy,
-    };
-    let _ = app.emit(STATUS_EVENT, &*status);
+    }));
 }
 
 async fn check_network(app: &AppHandle, portal: &Portal, retries: u8) -> bool {
@@ -334,8 +262,7 @@ async fn run_checks(
                     scheduled = Some(ScheduledCheck { at: Instant::now(), retries: RETRY_COUNT, manual: false });
                 } else if scheduled.as_ref().is_some_and(|check| !check.manual) {
                     if scheduled.as_ref().is_some_and(|check| check.retries < RETRY_COUNT) {
-                        let title = app.state::<AppState>().status.lock().unwrap().title;
-                        set_status(&app, "warning", title, "在线检测已关闭，可手动连接", false);
+                         let _ = app.state::<AppState>().ui.send(ui::Event::MonitoringStopped);
                     }
                     scheduled = None;
                 }
@@ -383,23 +310,19 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let preferences = stored.unwrap_or_default();
     let session = preferences.credentials.clone();
     let (monitor, watch) = watch::channel(preferences.monitor);
+    let (reminder, reminder_rx) = watch::channel(preferences.reminder);
     let (check, checks) = mpsc::channel(1);
     let portal = Portal::new()?;
+    let (ui, events) = mpsc::unbounded_channel();
     app.manage(AppState {
         path: path.ok(),
         settings: Mutex::new(UserSettings {
             preferences,
             session,
-            load_error,
         }),
-        status: Mutex::new(Status {
-            revision: 0,
-            tone: "idle",
-            title: "等待连接",
-            detail: "连接校园网后即可进行认证".into(),
-            busy: false,
-        }),
+        ui: ui.clone(),
         monitor,
+        reminder,
         check,
     });
 
@@ -433,7 +356,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         })
         .build(app)?;
     tauri::async_runtime::spawn(run_checks(app.handle().clone(), portal, watch, checks));
-    show_window(app.handle());
+    tauri::async_runtime::spawn(reminder::run(reminder_rx, ui));
+    // Tauri owns the message loop for the tray and hidden authentication WebView.
+    let handle = app.handle().clone();
+    std::thread::Builder::new()
+        .name("gpui".into())
+        .spawn(move || ui::run(handle, events, load_error))?;
     Ok(())
 }
 
@@ -444,21 +372,16 @@ fn main() {
                 show_window(app);
             }
         }))
-        .invoke_handler(tauri::generate_handler![
-            startup_state,
-            set_setting,
-            set_carrier,
-            connect,
-            hide_to_tray,
-            fit_window
-        ])
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
-        })
         .setup(setup)
-        .run(tauri::generate_context!())
-        .expect("启动 EZConnect 失败");
+        .build(tauri::generate_context!())
+        .expect("启动 EZConnect 失败")
+        .run(|_, event| {
+            // Destroying the temporary portal must not quit the GPUI app.
+            if let RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+            {
+                api.prevent_exit();
+            }
+        });
 }

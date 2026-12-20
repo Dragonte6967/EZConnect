@@ -7,7 +7,7 @@
 **Windows 校园网认证助手 · 托盘常驻 · 断线自动重连**
 
 [![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)](https://www.rust-lang.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-2.x-24C8DB?logo=tauri)](https://tauri.app/)
+[![GPUI](https://img.shields.io/badge/UI-GPUI-265EC9)](https://www.gpui.rs/)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?logo=windows)](https://www.microsoft.com/windows/)
 
 </div>
@@ -16,7 +16,7 @@
 
 ## 简介
 
-EZConnect 是一个轻量的 Windows 校园网认证工具：常驻系统托盘，检测到断网时自动打开学校的认证页面，替你填好账号密码并完成登录，恢复后即可正常上网。界面基于 Tauri 2 + WebView2，后端为 Rust，单文件分发、无运行时依赖。
+EZConnect 是一个常驻系统托盘的 Windows 校园网认证工具。主界面使用 Rust 和 GPUI 原生绘制，只有认证时才通过隐藏的 WebView2 打开学校门户，填写账号密码并完成登录。
 
 ## ✨ 功能特性
 
@@ -25,6 +25,7 @@ EZConnect 是一个轻量的 Windows 校园网认证工具：常驻系统托盘�
 - **在线检测**：每 120 秒探测一次连通性，掉线后自动重新认证（30 秒间隔重试，最多 3 次）
 - **记住账号**：使用 Windows DPAPI 加密保存凭据，文件仅当前系统用户可解密
 - **运营商选择**：联通 / 移动
+- **断电提醒**：默认关闭，预设时间为每天 23:25。点击时间可用键盘或上下箭头调整，点「确定」保存。选好全屏或胶囊后，点「预览」即可体验提醒效果，开关关闭时也可预览。胶囊从屏幕顶部展开，只显示图标和「即将断电」，停留 5 秒后自动收回。全屏提醒显示 5 秒关闭倒计时，也可点「立即关闭」。程序在托盘运行时也会按本机时间提醒，独立于在线检测。
 - **开机自启**：写入当前用户注册表 `Run` 项
 - **单实例**：重复启动只唤醒已有窗口
 
@@ -58,9 +59,9 @@ flowchart LR
 
 环境要求：
 
-- Windows 10 / 11，WebView2 运行时（系统自带）
+- Windows 10 / 11，WebView2 运行时（用于校园网认证）
 - Rust stable 工具链
-- MSVC 生成工具（Visual Studio Build Tools）
+- MSVC 生成工具（Visual Studio Build Tools）和 Windows SDK（包含 `fxc.exe`）
 
 ```bash
 cargo build --release
@@ -73,12 +74,11 @@ cargo build --release
 
 | 路径 | 说明 |
 | --- | --- |
-| `src/main.rs` | 应用入口：托盘、窗口、设置命令、状态机与自动重连 |
+| `src/main.rs` | 应用入口：托盘、设置、状态机与自动重连 |
+| `src/ui.rs` | GPUI 主窗口、认证表单和连接状态 |
 | `src/portal.rs` | 隐藏 WebView 模拟登录、连通性探测 |
 | `src/platform.rs` | DPAPI 凭据存储、注册表自启、网卡状态、运营商枚举 |
-| `ui/` | 前端界面（原生 HTML / CSS / JS） |
-| `capabilities/` | Tauri 权限声明 |
-| `tauri.conf.json` | 窗口、CSP、打包配置 |
+| `tauri.conf.json` | 应用标识、图标和打包配置 |
 
 ## ❓ 常见问题
 
@@ -95,7 +95,7 @@ cargo build --release
 ## 🙏 致谢
 
 - 代码编写由 **Codex** 和 **Oh-my-pi** 强力驱动。
-- 基于 [Tauri](https://tauri.app/)、[Rust](https://www.rust-lang.org/) 与 WebView2 构建。
+- 基于 [GPUI Kit](https://gpui-kit.com/)、[Tauri](https://tauri.app/)、[Rust](https://www.rust-lang.org/) 与 WebView2 构建。
 
 ---
 

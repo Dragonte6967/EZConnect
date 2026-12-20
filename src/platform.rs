@@ -56,13 +56,14 @@ pub enum Carrier {
     Cmcc,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub remember: bool,
     pub monitor: bool,
     pub carrier: Carrier,
     pub credentials: Option<Credentials>,
+    pub reminder: crate::reminder::Reminder,
 }
 
 pub fn autostart_enabled() -> io::Result<bool> {
@@ -276,6 +277,11 @@ mod tests {
             remember: true,
             monitor: true,
             carrier: Carrier::Liantong,
+            reminder: crate::reminder::Reminder {
+                enabled: true,
+                mode: crate::reminder::Mode::Capsule,
+                ..Default::default()
+            },
             credentials: Some(Credentials {
                 username: "测试账号-031".into(),
                 password: "fixture!Password-031".into(),
@@ -285,6 +291,7 @@ mod tests {
         save(&path, &settings)?;
         let on_disk = fs::read(&path)?;
         let restored = load(&path)?;
+        assert_eq!(restored.reminder, settings.reminder);
         let credentials = restored.credentials.unwrap();
         for value in [&credentials.username, &credentials.password] {
             assert!(!on_disk
@@ -309,6 +316,6 @@ mod tests {
         let stored: Preferences =
             serde_json::from_str(r#"{"remember":false,"monitor":false}"#).expect("parse");
         assert_eq!(stored.carrier, Carrier::Liantong);
+        assert_eq!(stored.reminder, crate::reminder::Reminder::default());
     }
-
 }
